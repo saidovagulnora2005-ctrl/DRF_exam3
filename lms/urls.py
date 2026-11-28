@@ -14,4 +14,6 @@ urlpatterns = [
 
     path('review/', ReviewListCreateAPIView.as_view()),
     path('review/<int:pk>/', ReviewRetrieveUpdateDestroy.as_view()),
+
+    path('purchase/', PurchaseView.as_view()),
 ]

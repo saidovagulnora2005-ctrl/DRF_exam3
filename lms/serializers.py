@@ -12,6 +12,7 @@ class CourseSerialzier(serializers.ModelSerializer):
     class Meta:
         model = Course
         fields = '__all__'
+        read_only_fields = ['creator', 'status']
 
 
 class ResourseSerialzier(serializers.ModelSerializer):
@@ -24,3 +25,7 @@ class ReviewSerialzier(serializers.ModelSerializer):
     class Meta:
         model = Review
         fields = '__all__'
+
+
+class PurchaseSerializer(serializers.Serializer):
+    course_title = serializers.CharField()
