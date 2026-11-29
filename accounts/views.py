@@ -6,6 +6,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework.response import Response
 from .helpers import send_confirmation_mail
 from rest_framework import status
+from django.contrib.auth.password_validation import validate_password
 
 
 class RegisterView(generics.CreateAPIView):
