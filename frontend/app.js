@@ -1,6 +1,8 @@
 (() => {
   const API_BASE = (window.LMS_API_BASE || "/api").replace(/\/$/, "");
   const AUTH_BASE = API_BASE.replace(/\/api\/?$/, "");
+  const t = (value) => window.SG_I18N?.t(value) || value;
+  const formatMessage = (value, params) => window.SG_I18N?.format(value, params) || value;
   const grid = document.querySelector("#course-grid");
   const searchInput = document.querySelector("#course-search");
   const categoryButtons = [...document.querySelectorAll(".filter-chip")];
@@ -150,7 +152,7 @@
     document.querySelector("#profile-avatar").textContent = displayName.trim().slice(0, 1).toLocaleUpperCase("ru") || "У";
     document.querySelector("#profile-menu-name").textContent = displayName;
     document.querySelector("#profile-menu-email").textContent = state.profile?.email || "Аккаунт SG";
-    document.querySelector("#profile-balance").textContent = state.profile?.balance !== undefined ? `Баланс: ${formatPrice(state.profile.balance)} ₽` : "";
+    document.querySelector("#profile-balance").textContent = state.profile?.balance !== undefined ? `${t("Баланс")}: ${formatPrice(state.profile.balance)} ₽` : "";
     document.querySelector("#open-create-course").hidden = !isLoggedIn;
   }
 
@@ -178,10 +180,10 @@
 
   function renderCourses() {
     if (!grid) return;
-    const query = state.query.trim().toLocaleLowerCase("ru");
+    const query = state.query.trim().toLocaleLowerCase(window.SG_I18N?.language || "ru");
     const rows = state.courses.map(normalizedCourse).filter((course) => {
       const matchesCategory = state.category === "all" || course.kind === state.category;
-      const matchesQuery = !query || `${course.title} ${course.categoryName} ${course.authorName}`.toLocaleLowerCase("ru").includes(query);
+      const matchesQuery = !query || `${course.title} ${t(course.title)} ${course.categoryName} ${t(course.categoryName)} ${course.authorName}`.toLocaleLowerCase(window.SG_I18N?.language || "ru").includes(query);
       return matchesCategory && matchesQuery;
     });
     if (!rows.length) {
@@ -191,7 +193,13 @@
     } else {
       grid.innerHTML = rows.map(courseCard).join("");
     }
-    courseCount.textContent = state.demo ? "Пример оформления каталога · подключи API для загрузки курсов" : `${rows.length} ${pluralize(rows.length, ["курс", "курса", "курсов"])}`;
+    if (state.demo) {
+      courseCount.textContent = "Пример оформления каталога · подключи API для загрузки курсов";
+    } else {
+      const language = window.SG_I18N?.language || "ru";
+      const courseWord = language === "en" ? (rows.length === 1 ? "course" : "courses") : language === "de" ? (rows.length === 1 ? "Kurs" : "Kurse") : pluralize(rows.length, ["курс", "курса", "курсов"]);
+      courseCount.textContent = `${rows.length} ${courseWord}`;
+    }
     loadMoreButton.hidden = !state.next || Boolean(query) || state.demo;
   }
 
@@ -199,8 +207,9 @@
     const symbol = { design: "◈", development: "⌘", business: "↗", marketing: "✳", other: "✦" }[course.kind] || "✦";
     const initials = String(course.authorName).trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toLocaleUpperCase("ru");
     const badge = state.demo ? "ПРИМЕР ОФОРМЛЕНИЯ" : "УЧЕБНЫЙ МАРШРУТ";
-    const price = course.price > 0 ? `${formatPrice(course.price)} ₽` : "Бесплатно";
-    return `<article class="course-card" tabindex="0" role="button" data-course-id="${escapeHtml(course.id)}" aria-label="Подробнее о курсе ${escapeHtml(course.title)}"><div class="course-art ${course.kind}"><span class="art-badge">${badge}</span><span class="art-mini-orbit"></span><div class="course-shape">${symbol}</div></div><div class="course-body"><div class="course-meta"><span class="course-category">${escapeHtml(course.categoryName)}</span><span>${state.demo ? "Пример" : "Открыт"}</span></div><h3>${escapeHtml(course.title)}</h3><div class="course-card-foot"><span class="course-author"><span class="author-avatar">${escapeHtml(initials || "S")}</span>${escapeHtml(String(course.authorName))}</span><span class="course-price ${course.price <= 0 ? "free" : ""}">${price}</span></div></div></article>`;
+    const price = course.price > 0 ? `${formatPrice(course.price)} ₽` : t("Бесплатно");
+    const title = t(course.title);
+    return `<article class="course-card" tabindex="0" role="button" data-course-id="${escapeHtml(course.id)}" aria-label="${escapeHtml(t("Подробнее о курсе"))} ${escapeHtml(title)}"><div class="course-art ${course.kind}"><span class="art-badge">${badge}</span><span class="art-mini-orbit"></span><div class="course-shape">${symbol}</div></div><div class="course-body"><div class="course-meta"><span class="course-category">${escapeHtml(t(course.categoryName))}</span><span>${state.demo ? t("Пример") : t("Открыт")}</span></div><h3>${escapeHtml(title)}</h3><div class="course-card-foot"><span class="course-author"><span class="author-avatar">${escapeHtml(initials || "S")}</span>${escapeHtml(t(String(course.authorName)))}</span><span class="course-price ${course.price <= 0 ? "free" : ""}">${price}</span></div></div></article>`;
   }
 
   function openAuth(mode = "login") {
@@ -245,7 +254,7 @@
       const data = await readResponse(response);
       if (!response.ok) throw new Error(errorText(data, "Не получилось записаться на курс."));
       courseDialog.close();
-      showToast(`Ты записан на курс «${course.title}».`);
+      showToast(formatMessage("Ты записан на курс «{title}».", { title: t(course.title) }));
       await loadProfile();
     } catch (error) {
       showToast(error.message || "Не удалось связаться с платформой.");
@@ -345,7 +354,7 @@
       await loadCategories();
       authDialog.close();
       form.reset();
-      showToast(`С возвращением, ${data.user || "рады видеть тебя"}!`);
+      showToast(formatMessage("С возвращением, {name}!", { name: data.user || t("рады видеть тебя") }));
       fetchCourses();
     } catch (error) {
       setFormMessage(message, error.message || "Не удалось связаться с платформой.");
@@ -474,7 +483,11 @@
     if (last > 1 && last < 5) return forms[1];
     return last === 1 ? forms[0] : forms[2];
   }
-  function formatPrice(value) { return new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 }).format(Number(value) || 0); }
+  function formatPrice(value) {
+    const language = window.SG_I18N?.language || "ru";
+    const locale = language === "en" ? "en-GB" : language === "de" ? "de-DE" : "ru-RU";
+    return new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(Number(value) || 0);
+  }
   function escapeHtml(value) { return String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]); }
   function showToast(text) {
     toast.textContent = text;
@@ -482,6 +495,11 @@
     window.clearTimeout(toastTimer);
     toastTimer = window.setTimeout(() => toast.classList.remove("visible"), 3100);
   }
+
+  window.addEventListener("sg-language-change", () => {
+    renderCourses();
+    updateAccountUI();
+  });
 
   categoryButtons.forEach((button) => button.addEventListener("click", () => {
     categoryButtons.forEach((item) => item.classList.toggle("selected", item === button));

@@ -9,6 +9,16 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <script>
+      try {
+        if (localStorage.getItem("sg-theme") === "dark") {
+          document.documentElement.dataset.theme = "dark";
+          document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#15131d");
+        }
+        const language = localStorage.getItem("sg-language");
+        if (["ru", "en", "de"].includes(language)) document.documentElement.lang = language;
+      } catch {}
+    </script>
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
@@ -16,7 +26,7 @@
     <header class="site-header wrap">
       <a class="brand" href="#home" aria-label="SG Learning Management System — на главную"><span class="brand-symbol">SG</span><span class="brand-name">SG <span>Learning Management System</span></span></a>
       <nav class="main-nav" aria-label="Главная навигация"><a class="nav-link active" href="#home">Главная</a><a class="nav-link" href="#courses">Курсы</a><a class="nav-link" href="#method">Как это работает</a><a class="nav-link" href="#about">О платформе</a></nav>
-      <div class="header-actions"><button class="profile-trigger" id="profile-trigger" type="button" hidden><span class="profile-avatar" id="profile-avatar">У</span><span class="profile-trigger-name" id="profile-trigger-name">Профиль</span><span class="chevron">⌄</span></button><button class="button button-outline header-login" id="open-login" type="button">Войти</button><a class="button button-primary header-signup" href="#courses" id="header-signup">Начать учиться <span>↗</span></a><button class="menu-toggle" type="button" aria-label="Открыть меню" aria-expanded="false"><span></span><span></span></button></div>
+      <div class="header-actions"><button class="profile-trigger" id="profile-trigger" type="button" hidden><span class="profile-avatar" id="profile-avatar">У</span><span class="profile-trigger-name" id="profile-trigger-name">Профиль</span><span class="chevron">⌄</span></button><button class="button button-outline header-login" id="open-login" type="button">Войти</button><a class="button button-primary header-signup" href="#courses" id="header-signup" aria-label="Начать учиться">Начать учиться <span>↗</span></a><select class="language-select" id="language-select" aria-label="Язык сайта" title="Язык сайта"><option value="ru">RU</option><option value="en">EN</option><option value="de">DE</option></select><button class="theme-toggle" id="theme-toggle" type="button" aria-label="Включить ночной режим" title="Включить ночной режим"><span aria-hidden="true">☾</span></button><button class="menu-toggle" type="button" aria-label="Открыть меню" aria-expanded="false"><span></span><span></span></button></div>
       <div class="profile-menu" id="profile-menu" hidden><div class="profile-menu-top"><strong id="profile-menu-name">Ученик</strong><span id="profile-menu-email">Аккаунт SG</span><span id="profile-balance"></span></div><button type="button" data-action="change-password">Изменить пароль</button><button type="button" class="logout-action" data-action="logout">Выйти из аккаунта</button></div>
     </header>
 
@@ -47,6 +57,7 @@
     <dialog class="modal create-course-modal" id="create-course-modal" aria-labelledby="create-course-title"><button class="modal-close" type="button" aria-label="Закрыть окно">×</button><div class="create-course-panel"><div class="eyebrow"><span class="eyebrow-star">✳</span> СОЗДАЙ СВОЙ МАРШРУТ</div><h2 id="create-course-title">Предложить курс</h2><p class="form-intro">Поделись знаниями: после проверки курс появится в каталоге.</p><form id="create-course-form"><label class="field-label">Название курса<input name="title" required maxlength="100" placeholder="Например, основы иллюстрации" /></label><label class="field-label">Направление<select name="category" required><option value="">Выбери направление</option></select></label><label class="field-label">Описание<textarea name="description" rows="4" placeholder="Чему научатся участники курса?"></textarea></label><label class="field-label">Цена курса, ₽<input name="price" type="number" min="0" step="1" required placeholder="0" /></label><button class="button button-primary form-submit" type="submit">Отправить на проверку <span>↗</span></button><p class="form-message" id="create-course-message" role="status"></p></form></div></dialog>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script src="./i18n.js" defer></script>
     <script src="./app.js" defer></script>
   </body>
 </html>
