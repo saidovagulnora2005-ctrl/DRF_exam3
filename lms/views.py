@@ -1,12 +1,48 @@
 from rest_framework import generics
-from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework.permissions import IsAuthenticated, AllowAny, BasePermission
+from rest_framework.response import Response
+from rest_framework.views import APIView
 from rest_framework.exceptions import PermissionDenied
 from django.db.models import Q
 from .serializers import *
+from accounts.models import CustomUser
 from .models import *
 from django_filters.rest_framework import DjangoFilterBackend
 from .filters import CourseFilter
 from .pagination import CoursePagination
+
+
+class IsLMSAdmin(BasePermission):
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(
+            user
+            and user.is_authenticated
+            and (user.is_staff or getattr(user, 'role', None) == 'admin')
+        )
+
+
+class AdminDashboardView(APIView):
+    permission_classes = [IsLMSAdmin]
+
+    def get(self, request):
+        courses = Course.objects.select_related('category', 'creator').order_by('-created_at')[:100]
+        return Response({
+            'stats': {
+                'users': CustomUser.objects.count(),
+                'courses': Course.objects.count(),
+                'pending_courses': Course.objects.filter(status='PENDING').count(),
+                'approved_courses': Course.objects.filter(status='ACCEPTED').count(),
+                'enrollments': Enroll.objects.count(),
+            },
+            'courses': AdminCourseSerializer(courses, many=True).data,
+        })
+
+
+class AdminCourseModerationView(generics.UpdateAPIView):
+    queryset = Course.objects.all()
+    serializer_class = AdminCourseModerationSerializer
+    permission_classes = [IsLMSAdmin]
 
 class CategoryListCreateAPIView(generics.ListCreateAPIView):
     queryset = Category.objects.all()

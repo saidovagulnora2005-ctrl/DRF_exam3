@@ -1,4 +1,9 @@
 (() => {
+  document.querySelector("#register-form").insertAdjacentHTML("beforeend", '<button class="form-switch" type="button" data-use-code>Уже зарегистрировался? <strong>Ввести код</strong></button>');
+  document.querySelector("#register-form").insertAdjacentHTML("afterend", '<form class="auth-form confirmation-form" id="confirm-email-form" hidden><div class="eyebrow"><span class="eyebrow-star">✳</span> ПОСЛЕДНИЙ ШАГ</div><h2>Подтверди почту</h2><p class="form-intro">Введи шестизначный код из письма. Он действует 15 минут.</p><label class="field-label">Электронная почта<input name="email" type="email" autocomplete="email" required /></label><label class="field-label">Код из письма<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required placeholder="000000" /></label><button class="button button-primary form-submit" type="submit">Подтвердить почту <span>↗</span></button><p class="form-message" id="confirm-email-message" role="status"></p><button class="form-switch" type="button" data-resend-code>Отправить новый код</button><button class="form-switch" type="button" data-switch-auth="login">Вернуться ко <strong>входу</strong></button></form>');
+  const profileMenuElement = document.querySelector("#profile-menu");
+  profileMenuElement.querySelector('[data-action="change-password"]').insertAdjacentHTML("beforebegin", '<button type="button" data-action="open-admin" hidden>Панель администратора <span aria-hidden="true">↗</span></button>');
+  document.body.insertAdjacentHTML("beforeend", '<dialog class="modal admin-modal" id="admin-modal" aria-labelledby="admin-title"><button class="modal-close" type="button" aria-label="Закрыть окно">×</button><div class="admin-panel"><header class="admin-header"><div><div class="eyebrow"><span class="eyebrow-star">✳</span> SG LMS · УПРАВЛЕНИЕ</div><h2 id="admin-title">Панель администратора</h2><p>Статистика платформы и проверка курсов.</p></div><button class="button button-outline" type="button" id="admin-refresh">Обновить <span aria-hidden="true">↻</span></button></header><div class="admin-stats" id="admin-stats"></div><div class="admin-list-heading"><div><h3>Курсы</h3><p>Одобряй новые предложения и управляй публикациями.</p></div><div class="admin-filters" role="group" aria-label="Фильтр курсов"><button class="selected" type="button" data-admin-filter="all">Все</button><button type="button" data-admin-filter="PENDING">На проверке</button><button type="button" data-admin-filter="ACCEPTED">Одобрены</button><button type="button" data-admin-filter="REJECTED">Отклонены</button></div></div><div class="admin-course-list" id="admin-course-list" aria-live="polite"><div class="course-loading"><span class="spinner"></span> Загружаем данные…</div></div></div></dialog>');
   const API_BASE = (window.LMS_API_BASE || "/api").replace(/\/$/, "");
   const AUTH_BASE = API_BASE.replace(/\/api\/?$/, "");
   const t = (value) => window.SG_I18N?.t(value) || value;
@@ -12,6 +17,9 @@
   const passwordDialog = document.querySelector("#password-modal");
   const courseDialog = document.querySelector("#course-modal");
   const createCourseDialog = document.querySelector("#create-course-modal");
+  const adminDialog = document.querySelector("#admin-modal");
+  const adminMenuButton = document.querySelector('[data-action="open-admin"]');
+  const confirmEmailForm = document.querySelector("#confirm-email-form");
   const toast = document.querySelector("#toast");
   const state = {
     courses: [],
@@ -22,6 +30,9 @@
     demo: false,
     profile: null,
     categories: new Map(),
+    pendingEmail: "",
+    adminDashboard: null,
+    adminFilter: "all",
   };
   const demoCourses = [
     { id: "demo-1", title: "Визуальный язык бренда", category: "Дизайн", description: "Собери визуальную систему: от первой идеи и мудборда до цельного брендбука.", price: "3900", creator: "Анна Миронова", demoKind: "design" },
@@ -69,6 +80,10 @@
   function translateApiMessage(message, fallback) {
     const normalized = message.toLocaleLowerCase("en");
     if (normalized.includes("invalid username or password")) return "Неверная почта или пароль.";
+    if (normalized.includes("подтверди электронную почту")) return message;
+    if (normalized.includes("неверный код подтверждения")) return message;
+    if (normalized.includes("срок действия кода истёк")) return message;
+    if (normalized.includes("не удалось отправить код")) return message;
     if (normalized.includes("new passwords do not match")) return "Новые пароли не совпадают.";
     if (normalized.includes("passwords do not match")) return "Пароли не совпадают.";
     if (normalized.includes("email already exists")) return "Этот адрес электронной почты уже зарегистрирован.";
@@ -154,6 +169,7 @@
     document.querySelector("#profile-menu-email").textContent = state.profile?.email || "Аккаунт SG";
     document.querySelector("#profile-balance").textContent = state.profile?.balance !== undefined ? `${t("Баланс")}: ${formatPrice(state.profile.balance)} ₽` : "";
     document.querySelector("#open-create-course").hidden = !isLoggedIn;
+    adminMenuButton.hidden = !Boolean(state.profile?.is_staff || state.profile?.role === "admin");
   }
 
   async function fetchCourses({ append = false } = {}) {
@@ -226,7 +242,8 @@
       tab.setAttribute("aria-selected", String(selected));
     });
     document.querySelector("#login-form").hidden = register;
-    document.querySelector("#register-form").hidden = !register;
+    document.querySelector("#register-form").hidden = !register || Boolean(state.pendingEmail);
+    confirmEmailForm.hidden = !register || !state.pendingEmail;
   }
 
   function openCourse(course) {
@@ -378,10 +395,139 @@
       const data = await readResponse(response);
       if (!response.ok) throw new Error(errorText(data, "Не удалось создать аккаунт."));
       form.reset();
-      setFormMessage(message, "Аккаунт создан. Проверь почту и подтверди адрес, затем войди.", true);
+      state.pendingEmail = values.email;
+      confirmEmailForm.elements.email.value = values.email;
+      selectAuthTab("register");
+      const codeMessage = data.confirmation_code ? ` Код для локальной разработки: ${data.confirmation_code}` : "";
+      setFormMessage(document.querySelector("#confirm-email-message"), `Код отправлен на ${values.email}.${codeMessage}`, true);
     } catch (error) {
       setFormMessage(message, error.message || "Не удалось связаться с платформой.");
     } finally { button.disabled = false; }
+  }
+
+  async function confirmEmail(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const message = document.querySelector("#confirm-email-message");
+    const button = form.querySelector("button[type=submit]");
+    const values = Object.fromEntries(new FormData(form));
+    button.disabled = true;
+    setFormMessage(message, "Проверяем код…");
+    try {
+      const response = await send(authUrl("confirm-email/"), { method: "POST", headers: { "Content-Type": "application/json" }, body: safeJson(values) });
+      const data = await readResponse(response);
+      if (!response.ok) throw new Error(errorText(data, "Не удалось подтвердить почту."));
+      const email = values.email;
+      state.pendingEmail = "";
+      form.reset();
+      document.querySelector('#login-form input[name="username"]').value = email;
+      selectAuthTab("login");
+      setFormMessage(document.querySelector("#login-message"), "Почта подтверждена. Теперь войди в аккаунт.", true);
+    } catch (error) {
+      setFormMessage(message, error.message || "Не удалось подтвердить почту.");
+    } finally { button.disabled = false; }
+  }
+
+  function openPendingConfirmation() {
+    const email = document.querySelector('#register-form input[name="email"]').value.trim();
+    if (!email) {
+      setFormMessage(document.querySelector("#register-message"), "Сначала введи адрес электронной почты.");
+      document.querySelector('#register-form input[name="email"]').focus();
+      return;
+    }
+    state.pendingEmail = email;
+    confirmEmailForm.elements.email.value = email;
+    setFormMessage(document.querySelector("#confirm-email-message"), "Введи код из письма или запроси новый.");
+    selectAuthTab("register");
+  }
+
+  async function resendConfirmationCode() {
+    const form = document.querySelector("#confirm-email-form");
+    const message = document.querySelector("#confirm-email-message");
+    const email = form.elements.email.value.trim();
+    if (!email) {
+      setFormMessage(message, "Введи адрес электронной почты.");
+      form.elements.email.focus();
+      return;
+    }
+    const button = form.querySelector("[data-resend-code]");
+    button.disabled = true;
+    setFormMessage(message, "Отправляем новый код…");
+    try {
+      const response = await send(authUrl("resend-confirmation/"), { method: "POST", headers: { "Content-Type": "application/json" }, body: safeJson({ email }) });
+      const data = await readResponse(response);
+      if (!response.ok) throw new Error(errorText(data, "Не удалось отправить новый код."));
+      const debugCode = data.confirmation_code ? ` Код для локальной разработки: ${data.confirmation_code}` : "";
+      setFormMessage(message, `${data.message || "Новый код отправлен."}${debugCode}`, true);
+    } catch (error) {
+      setFormMessage(message, error.message || "Не удалось отправить новый код.");
+    } finally { button.disabled = false; }
+  }
+
+  async function openAdminPanel() {
+    if (!state.profile?.is_staff && state.profile?.role !== "admin") return;
+    document.querySelector("#profile-menu").hidden = true;
+    state.adminFilter = "all";
+    adminDialog.showModal();
+    await loadAdminDashboard();
+  }
+
+  async function loadAdminDashboard() {
+    const courseList = document.querySelector("#admin-course-list");
+    courseList.innerHTML = '<div class="course-loading"><span class="spinner"></span> Загружаем данные…</div>';
+    try {
+      const response = await send(apiUrl("admin/dashboard/"), {}, true);
+      const data = await readResponse(response);
+      if (!response.ok) throw new Error(errorText(data, "Не удалось загрузить панель администратора."));
+      state.adminDashboard = data;
+      renderAdminDashboard();
+    } catch (error) {
+      courseList.innerHTML = `<div class="course-empty"><strong>Не удалось загрузить данные</strong><span>${escapeHtml(error.message || "Проверь подключение и права доступа.")}</span></div>`;
+    }
+  }
+
+  function renderAdminDashboard() {
+    const stats = state.adminDashboard?.stats || {};
+    const statCards = [
+      ["Пользователи", stats.users, "◉"],
+      ["Все курсы", stats.courses, "◈"],
+      ["На проверке", stats.pending_courses, "◷"],
+      ["Записи на курсы", stats.enrollments, "↗"],
+    ];
+    document.querySelector("#admin-stats").innerHTML = statCards.map(([label, value, icon]) => `<article class="admin-stat"><span class="admin-stat-icon">${icon}</span><span class="admin-stat-label">${label}</span><strong>${Number(value) || 0}</strong></article>`).join("");
+    document.querySelectorAll("[data-admin-filter]").forEach((button) => button.classList.toggle("selected", button.dataset.adminFilter === state.adminFilter));
+    const courses = (state.adminDashboard?.courses || []).filter((course) => state.adminFilter === "all" || course.status === state.adminFilter);
+    const container = document.querySelector("#admin-course-list");
+    if (!courses.length) {
+      container.innerHTML = '<div class="course-empty"><span class="eyebrow-star">✳</span><strong>Здесь пока пусто</strong><span>Курсы появятся в этом списке после отправки.</span></div>';
+      return;
+    }
+    const statusLabels = { PENDING: "На проверке", ACCEPTED: "Одобрен", REJECTED: "Отклонён" };
+    container.innerHTML = courses.map((course) => {
+      const date = course.created_at ? new Date(course.created_at).toLocaleDateString("ru-RU") : "";
+      const actions = `<button class="button button-soft" type="button" data-admin-action="ACCEPTED" data-course-id="${escapeHtml(course.id)}">Одобрить</button><button class="button button-outline admin-reject" type="button" data-admin-action="REJECTED" data-course-id="${escapeHtml(course.id)}">Отклонить</button><button class="button button-outline" type="button" data-admin-action="toggle-active" data-active="${course.is_active}" data-course-id="${escapeHtml(course.id)}">${course.is_active ? "Скрыть" : "Опубликовать"}</button>`;
+      return `<article class="admin-course"><div class="admin-course-copy"><div class="admin-course-meta"><span class="admin-status status-${String(course.status).toLowerCase()}">${statusLabels[course.status] || escapeHtml(course.status)}</span><span>${escapeHtml(course.category_name || "Без направления")}</span><span>${date}</span></div><h4>${escapeHtml(course.title)}</h4><p>${escapeHtml(course.description || "Описание не добавлено.")}</p><div class="admin-course-owner">Автор: <strong>${escapeHtml(course.creator_name)}</strong><span>${escapeHtml(course.creator_email)}</span><span>${formatPrice(course.price)} ₽</span></div></div><div class="admin-course-actions">${actions}</div></article>`;
+    }).join("");
+  }
+
+  async function moderateCourse(event) {
+    const button = event.target.closest("[data-admin-action]");
+    if (!button) return;
+    const id = button.dataset.courseId;
+    const action = button.dataset.adminAction;
+    const values = action === "toggle-active" ? { is_active: button.dataset.active !== "true" } : { status: action };
+    button.disabled = true;
+    try {
+      const response = await send(apiUrl(`admin/courses/${id}/`), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: safeJson(values) }, true);
+      const data = await readResponse(response);
+      if (!response.ok) throw new Error(errorText(data, "Не удалось обновить курс."));
+      await loadAdminDashboard();
+      if (values.status === "ACCEPTED") fetchCourses();
+      showToast("Изменения сохранены.");
+    } catch (error) {
+      showToast(error.message || "Не удалось обновить курс.");
+      button.disabled = false;
+    }
   }
 
   async function logout() {
@@ -531,6 +677,9 @@
   document.querySelectorAll("[data-switch-auth]").forEach((button) => button.addEventListener("click", () => selectAuthTab(button.dataset.switchAuth)));
   document.querySelector("#login-form").addEventListener("submit", login);
   document.querySelector("#register-form").addEventListener("submit", register);
+  confirmEmailForm.addEventListener("submit", confirmEmail);
+  confirmEmailForm.querySelector("[data-resend-code]").addEventListener("click", resendConfirmationCode);
+  document.querySelector("#register-form [data-use-code]").addEventListener("click", openPendingConfirmation);
   document.querySelector("#change-password-form").addEventListener("submit", changePassword);
   document.querySelector("#create-course-form").addEventListener("submit", createCourse);
   document.querySelector("#open-create-course").addEventListener("click", openCreateCourse);
@@ -542,12 +691,19 @@
   document.querySelector("#profile-menu").addEventListener("click", (event) => {
     const action = event.target.closest("[data-action]")?.dataset.action;
     if (action === "logout") logout();
+    if (action === "open-admin") openAdminPanel();
     if (action === "change-password") {
       document.querySelector("#profile-menu").hidden = true;
       document.querySelector("#password-message").textContent = "";
       passwordDialog.showModal();
     }
   });
+  document.querySelector("#admin-refresh").addEventListener("click", loadAdminDashboard);
+  document.querySelectorAll("[data-admin-filter]").forEach((button) => button.addEventListener("click", () => {
+    state.adminFilter = button.dataset.adminFilter;
+    renderAdminDashboard();
+  }));
+  document.querySelector("#admin-course-list").addEventListener("click", moderateCourse);
   document.addEventListener("click", (event) => {
     if (!event.target.closest("#profile-menu") && !event.target.closest("#profile-trigger")) document.querySelector("#profile-menu").hidden = true;
   });

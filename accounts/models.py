@@ -25,3 +25,8 @@ class CustomUser(AbstractUser):
 class EmailConfirmation(models.Model):
     user = models.OneToOneField(CustomUser,on_delete=models.CASCADE,related_name='email_confirmation')
     token = models.UUIDField(default=uuid.uuid4,unique=True)
+    code = models.CharField(max_length=6, blank=True, default="")
+    is_confirmed = models.BooleanField(default=False)
+    failed_attempts = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True, null=True)
+    expires_at = models.DateTimeField(null=True, blank=True)

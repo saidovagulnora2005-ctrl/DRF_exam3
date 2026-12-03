@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from .models import CustomUser
 from django.contrib.auth import authenticate
+from django.contrib.auth.hashers import check_password
 
 
 class RegisterSerializer(serializers.ModelSerializer):
@@ -15,7 +16,7 @@ class RegisterSerializer(serializers.ModelSerializer):
         if data['password'] != data['password2']:
             raise serializers.ValidationError("Passwords do not match!")
         
-        if CustomUser.objects.filter(email=data['email']).exists():
+        if CustomUser.objects.filter(email__iexact=data['email']).exists():
             raise serializers.ValidationError("Email already exists!")
         return data
 
@@ -38,6 +39,9 @@ class LoginSerializer(serializers.Serializer):
         password = data.get('password')
         user = authenticate(username=username, password=password)
         if user is None:
+            pending_user = CustomUser.objects.filter(email__iexact=username, is_active=False).first()
+            if pending_user and check_password(password, pending_user.password):
+                raise serializers.ValidationError("Подтверди электронную почту кодом из письма.")
             raise serializers.ValidationError("Invalid username or password")
         data['user'] = user
         return data
@@ -50,7 +54,16 @@ class LogoutSerializer(serializers.Serializer):
 class ProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = CustomUser
-        fields = ['id', 'username', 'email', 'balance']
+        fields = ['id', 'username', 'email', 'balance', 'role', 'is_staff']
+
+
+class EmailConfirmationSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    code = serializers.RegexField(regex=r"^\d{6}$", max_length=6, min_length=6)
+
+
+class ResendConfirmationSerializer(serializers.Serializer):
+    email = serializers.EmailField()
 
 
 class ChangePasswordSerializer(serializers.Serializer):
